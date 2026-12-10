@@ -146,7 +146,8 @@ func (suite *Suite) RunSpecGroup(testSpecs []types.TestSpec, suiteLabels Labels,
 	} else {
 		suite.outputInterceptor = NewForwardingOutputInterceptor()
 	}
-	if suite.config.Timeout > 0 {
+	suite.deadline = time.Time{}
+	if suiteConfig.Timeout > 0 {
 		suite.deadline = time.Now().Add(suiteConfig.Timeout)
 	}
 	suite.interruptHandler = interrupt_handler.NewInterruptHandler(nil)

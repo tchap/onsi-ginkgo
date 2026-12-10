@@ -44,3 +44,47 @@ var _ = Describe("the OrderedGroup() decorator", func() {
 		Ω(errors).Should(ConsistOf(types.GinkgoErrors.InvalidBodyTypeForContainer(reflect.TypeOf(OrderedGroup), cl, ntCon)))
 	})
 })
+
+var _ = Describe("spec.OrderedContainer()", func() {
+	It("returns the info for specs in an OrderedGroup container", func() {
+		group := N(ntCon, "group", OrderedGroup())
+		spec := S(N(ntCon, "outer"), group, N(ntCon, "inner"), N(ntIt, "it"))
+		info, ok := spec.OrderedContainer()
+		Ω(ok).Should(BeTrue())
+		Ω(info.ID).Should(Equal(group.ID))
+		Ω(info.Text).Should(Equal("outer group"))
+		Ω(info.MarkedOrderedGroup).Should(BeTrue())
+	})
+
+	It("returns MarkedOrderedGroup false for plain Ordered containers", func() {
+		group := N(ntCon, "group", Ordered)
+		info, ok := S(group, N(ntIt, "it")).OrderedContainer()
+		Ω(ok).Should(BeTrue())
+		Ω(info.ID).Should(Equal(group.ID))
+		Ω(info.MarkedOrderedGroup).Should(BeFalse())
+	})
+
+	It("returns false outside Ordered containers", func() {
+		_, ok := S(N(ntCon, "group"), N(ntIt, "it")).OrderedContainer()
+		Ω(ok).Should(BeFalse())
+	})
+
+	It("returns MarkedOrderedGroup false when the label is only on a nested container", func() {
+		spec := S(N(ntCon, "outer", Ordered), N(ntCon, "inner", OrderedGroup()), N(ntIt, "it"))
+		info, ok := spec.OrderedContainer()
+		Ω(ok).Should(BeTrue())
+		Ω(info.MarkedOrderedGroup).Should(BeFalse())
+	})
+})
+
+var _ = Describe("spec leaf identity", func() {
+	It("locates and annotates the It when a teardown follows it", func() {
+		leaf := N(ntIt, "step")
+		leaf.CodeLocation = types.CodeLocation{FileName: "example.go", LineNumber: 23}
+		spec := S(N(ntCon, "group"), leaf, N(types.NodeTypeAfterAll))
+		Ω(spec.LeafNodeLocation()).Should(Equal(leaf.CodeLocation))
+		spec.AppendText(" [Serial]")
+		Ω(spec.FirstNodeWithType(ntIt).Text).Should(Equal("step [Serial]"))
+		Ω(spec.Text()).Should(Equal("group step [Serial]"))
+	})
+})

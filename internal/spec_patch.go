@@ -14,8 +14,17 @@ func (s Spec) CodeLocations() []types.CodeLocation {
 	return s.Nodes.CodeLocations()
 }
 
+func (s Spec) LeafNodeLocation() types.CodeLocation {
+	return s.FirstNodeWithType(types.NodeTypeIt).CodeLocation
+}
+
 func (s Spec) AppendText(text string) {
-	s.Nodes[len(s.Nodes)-1].Text += text
+	for i := range s.Nodes {
+		if s.Nodes[i].NodeType == types.NodeTypeIt {
+			s.Nodes[i].Text += text
+			return
+		}
+	}
 }
 
 func (s Spec) Labels() []string {

@@ -1,6 +1,8 @@
 package internal_integration_test
 
 import (
+	"time"
+
 	. "github.com/onsi/ginkgo/v2"
 	"github.com/onsi/ginkgo/v2/internal"
 	. "github.com/onsi/ginkgo/v2/internal/test_helpers"
@@ -92,6 +94,22 @@ var _ = Describe("RunSpecGroup with OrderedGroup() containers", func() {
 			})
 		}, func(spec types.TestSpec) bool { return spec.Text() != "group B" })
 		Ω(rt).Should(HaveTracked("BA", "A", "C"))
+	})
+
+	It("enforces the timeout supplied to a fresh suite", func() {
+		conf.Timeout = 250 * time.Millisecond
+		report := runGroup(func() {
+			Describe("group", OrderedGroup(), func() {
+				It("waits", func(ctx SpecContext) {
+					select {
+					case <-ctx.Done():
+					case <-time.After(5 * time.Second):
+					}
+				})
+			})
+		}, all)
+		Ω(report.SuiteSucceeded).Should(BeFalse())
+		Ω(report.SpecReports[0].State).Should(Equal(types.SpecStateTimedout))
 	})
 
 	It("assigns distinct IDs to groups declared from the same helper", func() {
