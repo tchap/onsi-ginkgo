@@ -69,6 +69,14 @@ var _ = Describe("spec.OrderedContainer()", func() {
 		Ω(ok).Should(BeFalse())
 	})
 
+	It("returns distinct IDs for groups declared by the same helper", func() {
+		// Both containers share a code location, so only the node ID tells them apart.
+		newGroup := func(text string) internal.Node { return N(ntCon, text, OrderedGroup()) }
+		first, _ := S(newGroup("g"), N(ntIt, "it")).OrderedContainer()
+		second, _ := S(newGroup("g"), N(ntIt, "it")).OrderedContainer()
+		Ω(first.ID).ShouldNot(Equal(second.ID))
+	})
+
 	It("returns MarkedOrderedGroup false when the label is only on a nested container", func() {
 		spec := S(N(ntCon, "outer", Ordered), N(ntCon, "inner", OrderedGroup()), N(ntIt, "it"))
 		info, ok := spec.OrderedContainer()

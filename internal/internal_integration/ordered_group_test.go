@@ -1,6 +1,7 @@
 package internal_integration_test
 
 import (
+	"slices"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -11,22 +12,26 @@ import (
 )
 
 var _ = Describe("RunSpecGroup with OrderedGroup() containers", func() {
-	runGroup := func(callback func(), pick func(spec types.TestSpec) bool) types.Report {
+	// runGroup builds a fresh suite from define, lets selectSpecs choose and order the specs passed to
+	// RunSpecGroup (from the specs in definition order), runs them and returns the report.
+	runGroup := func(define func(), selectSpecs func([]types.TestSpec) []types.TestSpec) types.Report {
 		suite := internal.NewSuite()
 		WithSuite(suite, func() {
-			callback()
+			define()
 			Ω(suite.BuildTree()).Should(Succeed())
 			var specs []types.TestSpec
-			suite.WalkTests(func(_ string, spec types.TestSpec) {
-				if pick(spec) {
-					specs = append(specs, spec)
-				}
-			})
-			suite.RunSpecGroup(specs, Label("TopLevelLabel"), "OrderedGroup suite", "/path/to/suite", failer, writer, conf, types.ReporterConfig{})
+			suite.WalkTests(func(_ string, spec types.TestSpec) { specs = append(specs, spec) })
+			suite.RunSpecGroup(selectSpecs(specs), Label("TopLevelLabel"), "OrderedGroup suite", "/path/to/suite", failer, writer, conf, types.ReporterConfig{})
 		})
 		return suite.GetReport()
 	}
-	all := func(types.TestSpec) bool { return true }
+	all := func(specs []types.TestSpec) []types.TestSpec { return specs }
+	reversed := func(specs []types.TestSpec) []types.TestSpec { slices.Reverse(specs); return specs }
+	without := func(text string) func([]types.TestSpec) []types.TestSpec {
+		return func(specs []types.TestSpec) []types.TestSpec {
+			return slices.DeleteFunc(specs, func(s types.TestSpec) bool { return s.Text() == text })
+		}
+	}
 
 	It("runs BeforeAll/AfterAll once and specs in definition order", func() {
 		runGroup(func() {
@@ -42,8 +47,8 @@ var _ = Describe("RunSpecGroup with OrderedGroup() containers", func() {
 	})
 
 	It("runs members in definition order even when passed in reverse", func() {
-		suite := internal.NewSuite()
-		WithSuite(suite, func() {
+		conf.RandomizeAllSpecs = true
+		runGroup(func() {
 			Describe("group", OrderedGroup(), func() {
 				BeforeAll(rt.T("BA"))
 				AfterAll(rt.T("AA"))
@@ -51,14 +56,7 @@ var _ = Describe("RunSpecGroup with OrderedGroup() containers", func() {
 				It("B", rt.T("B"))
 				It("C", rt.T("C"))
 			})
-			Ω(suite.BuildTree()).Should(Succeed())
-			var specs []types.TestSpec
-			suite.WalkTests(func(_ string, spec types.TestSpec) {
-				specs = append([]types.TestSpec{spec}, specs...)
-			})
-			conf.RandomizeAllSpecs = true
-			suite.RunSpecGroup(specs, Label("TopLevelLabel"), "OrderedGroup suite", "/path/to/suite", failer, writer, conf, types.ReporterConfig{})
-		})
+		}, reversed)
 		Ω(rt).Should(HaveTracked("BA", "A", "B", "C", "AA"))
 	})
 
@@ -92,7 +90,7 @@ var _ = Describe("RunSpecGroup with OrderedGroup() containers", func() {
 				It("B", rt.T("B"))
 				It("C", rt.T("C"))
 			})
-		}, func(spec types.TestSpec) bool { return spec.Text() != "group B" })
+		}, without("group B"))
 		Ω(rt).Should(HaveTracked("BA", "A", "C"))
 	})
 
@@ -110,33 +108,5 @@ var _ = Describe("RunSpecGroup with OrderedGroup() containers", func() {
 		}, all)
 		Ω(report.SuiteSucceeded).Should(BeFalse())
 		Ω(report.SpecReports[0].State).Should(Equal(types.SpecStateTimedout))
-	})
-
-	It("assigns distinct IDs to groups declared from the same helper", func() {
-		defineGroup := func(name string) {
-			Describe(name, OrderedGroup(), func() {
-				It("A", func() {})
-				It("B", func() {})
-			})
-		}
-		suite := internal.NewSuite()
-		ids := map[string]map[uint]bool{}
-		WithSuite(suite, func() {
-			defineGroup("g1")
-			defineGroup("g2")
-			Ω(suite.BuildTree()).Should(Succeed())
-			suite.WalkTests(func(_ string, spec types.TestSpec) {
-				info, ok := spec.OrderedContainer()
-				Ω(ok).Should(BeTrue())
-				if ids[info.Text] == nil {
-					ids[info.Text] = map[uint]bool{}
-				}
-				ids[info.Text][info.ID] = true
-			})
-		})
-		Ω(ids).Should(HaveLen(2))
-		Ω(ids["g1"]).Should(HaveLen(1))
-		Ω(ids["g2"]).Should(HaveLen(1))
-		Ω(ids["g1"]).ShouldNot(Equal(ids["g2"]))
 	})
 })
